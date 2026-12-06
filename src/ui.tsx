@@ -505,6 +505,14 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
   let cachedSessionDiffs: SessionDiffItem[] = [];
   let turnStreamChars = 0;
   let turnFirstChunkAt: number | undefined;
+  let lastPaneTitle = '';
+
+  function pushPaneTitle(title: string): void {
+    if (title === lastPaneTitle) return;
+    lastPaneTitle = title;
+    if (!process.stdout.isTTY) return;
+    process.stdout.write(`\x1b]0;${title.replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 120)}\x07`);
+  }
 
   function notifyAttention(title: string, body: string): void {
     sendTerminalAttention(title, body);
@@ -3680,6 +3688,17 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       activeConv.finishTurn(Date.now(), !completedNormally);
       if (activeConv === stateManager.getConversation()) {
         void persistActiveTranscript();
+        const activeSid = stateManager.activeSessionId;
+        if (activeSid && !localNames.get(activeSid) && !sessionInfo.get(activeSid)?.title) {
+          const firstUser = activeConv.entries.find(entry => entry.type === 'message' && entry.role === 'user');
+          if (firstUser?.type === 'message') {
+            const label = firstUser.text.replace(/\s+/g, ' ').trim().slice(0, 48);
+            if (label) {
+              localNames.set(activeSid, label);
+              void names.set(activeSid, label);
+            }
+          }
+        }
       }
       busy = false;
       turnStartedAt = undefined;
@@ -4540,6 +4559,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     const conv = stateManager.getConversation();
     const st = stateManager.getActive();
     const sid = stateManager.activeSessionId;
+    pushPaneTitle(`AGY: ${sid ? sessionTitle(sid) : workspaceName}`);
     const permission = permissions[0];
     const approvalCall = permission && (conv.getTool(permission.request.toolCall.toolCallId)?.call ?? permission.request.toolCall);
     const approvalSummary = approvalCall ? summarizeToolCall(approvalCall, options.cwd) : undefined;
