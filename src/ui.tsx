@@ -160,7 +160,9 @@ import {
   listLiveChildProcesses,
   matchLiveProcessToToolStep,
   matchToolStepToLiveProcess,
+  readNativeMcpProcessCommands,
   readTaskLogTail,
+  type McpProcessCommand,
   type LiveProcessInfo,
 } from './task-monitor';
 import { buildTurnForkPrompt, buildTurnOutline, filterTurnOutline } from './turn-outline';
@@ -474,6 +476,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
   let usageHeatmap: UsageHeatmapData | undefined;
   let usageHeatmapLoading = false;
   let liveProcesses: LiveProcessInfo[] = [];
+  let mcpProcessCommands: readonly McpProcessCommand[] = [];
   let liveProcessesInFlight = false;
   const taskLogCache = new Map<string, string>();
   let taskPollTimer: NodeJS.Timeout | undefined;
@@ -3017,7 +3020,8 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
   }
 
   function refreshLiveProcesses(): void {
-    const pid = agent?.pid;
+    const activeAgent = agent;
+    const pid = activeAgent?.pid;
     if (!pid || quitting) {
       if (liveProcesses.length) {
         liveProcesses = [];
@@ -3034,7 +3038,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       .join('|');
     const logRefs = collectTaskLogRefs();
     void Promise.all([
-      listLiveChildProcesses(pid),
+      listLiveChildProcesses(pid, mcpProcessCommands),
       Promise.all(logRefs.map(async ref => ({
         toolCallId: ref.toolCallId,
         tail: await readTaskLogTail(ref.logPath),
@@ -3042,6 +3046,10 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     ]).then(([procs, tails]) => {
       liveProcessesInFlight = false;
       if (quitting) return;
+      if (activeAgent !== agent) {
+        refreshLiveProcesses();
+        return;
+      }
       liveProcesses = procs;
       let logChanged = false;
       for (const item of tails) {
@@ -6054,6 +6062,8 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
         clearSlowStartupHint();
         if (quitting) { await connected.close(); return; }
         agent = connected;
+        mcpProcessCommands = readNativeMcpProcessCommands();
+        refreshLiveProcesses();
         agentConnecting = false;
         startupDetailHint = '';
         process.exitCode = undefined;

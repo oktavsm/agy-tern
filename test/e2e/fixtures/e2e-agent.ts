@@ -348,7 +348,7 @@ if (argv[0] !== 'acp') {
 }
 
 // 9. ACP server mode (`argv[0] === 'acp'`)
-logMeta({ event: 'cli_acp', argv, cwd });
+logMeta({ event: 'cli_acp', argv, cwd, pid: process.pid });
 
 let sessionId = 'e2e-session-active';
 let previousSessionId = '';
@@ -1098,6 +1098,22 @@ const connection = agent({ name: 'e2e-protocol-fixture' })
         await sleepAbortable(delayMs);
       }
       return { stopReason: activeTurnCancelled ? 'cancelled' : 'end_turn' };
+    } else if (command === 'fixture-bridge-lookup') {
+      await notify({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'fixture-bridge-tool',
+        title: 'Fixture bridge lookup',
+        kind: 'other',
+        status: 'in_progress',
+      });
+      await sleepAbortable(900);
+      await notify({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'fixture-bridge-tool',
+        status: 'completed',
+        rawOutput: 'Fixture lookup finished.',
+      });
+      await text('Fixture lookup finished.');
     } else if (command === 'cockpit-demo') {
       await notify({
         sessionUpdate: 'tool_call',

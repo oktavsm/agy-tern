@@ -11,6 +11,7 @@ import {
   matchToolStepToLiveProcess,
   parseDescendantPsOutput,
   parseWindowsProcessJson,
+  readNativeMcpProcessCommands,
   readTaskLogTail,
 } from '../src/task-monitor';
 
@@ -88,6 +89,66 @@ describe('task-monitor live process tree helpers', () => {
     expect(mcpProcs.map(item => item.pid)).toEqual([501, 502, 503, 504, 505, 506, 507, 508]);
     expect(sessionProcs.map(item => item.pid)).toEqual([550, 551]);
     expect(sessionProcs[0]?.summary).toBe('/bin/bash ./scripts/backup_cluster_data.sh');
+  });
+
+  test('classifies a configured stdio command and its descendants without hiding other runtime tasks', () => {
+    const commands = [{ name: 'editor-bridge', command: 'node', args: ['/opt/example/bridge.js', 'serve', '--local'] }];
+    const samplePs = [
+      '  500     1   500 Ss   01:20 agy acp --sandbox',
+      '  510   500   510 Sl   00:40 /opt/bin/node /opt/example/bridge.js serve --local',
+      '  511   510   510 Sl   00:39 renderer --local',
+      '  512   511   510 Sl   00:38 worker --local',
+      '  520   500   520 Sl   00:15 /opt/bin/node /opt/example/build.js serve --local',
+      '  521   500   521 Sl   00:15 /opt/bin/node /other/bridge.js serve --local',
+      '  522   500   522 Sl   00:15 /opt/bin/node /opt/example/bridge.js serve --local --extra',
+      '  523   500   523 Sl   00:15 /opt/bin/node /opt/example/bridge.js serve --other',
+      '  524   500   524 Sl   00:15 /opt/bin/node-extra /opt/example/bridge.js serve --local',
+    ].join('\n');
+    const tree = parseDescendantPsOutput(samplePs, 500, commands);
+    expect(tree.filter(p => p.category === 'mcp').map(p => p.pid)).toEqual([510, 511, 512]);
+    expect(tree.filter(p => p.category === 'session').map(p => p.pid)).toEqual([520, 521, 522, 523, 524]);
+    expect(tree[0]?.summary).toBe('MCP helper · editor-bridge');
+    expect(tree[0]?.commandLine).not.toContain('/opt/example/bridge.js');
+  });
+
+  test('matches quoted Windows paths with spaces and leaves ambiguous POSIX paths visible', () => {
+    const winCommand = String.raw`C:\Program Files\Node\node.exe`;
+    const winScript = String.raw`C:\Example Workspace\bridge.js`;
+    const winRows = JSON.stringify([
+      { ProcessId: 110, ParentProcessId: 100, CommandLine: `"${winCommand}" "${winScript}" serve` },
+      { ProcessId: 111, ParentProcessId: 110, CommandLine: 'worker.exe' },
+      { ProcessId: 112, ParentProcessId: 100, CommandLine: `"${winCommand}" "${winScript.replace('bridge', 'build')}" serve` },
+    ]);
+    const windows = parseWindowsProcessJson(winRows, 100, 0, [
+      { name: 'editor-bridge', command: winCommand, args: [winScript, 'serve'] },
+    ]);
+    expect(windows.map(p => p.category)).toEqual(['mcp', 'mcp', 'session']);
+    const posix = parseDescendantPsOutput(
+      '110 100 110 S 00:03 /opt/Node Setup/node /opt/Example Workspace/bridge.js serve',
+      100,
+      [{ name: 'editor-bridge', command: '/opt/Node Setup/node', args: ['/opt/Example Workspace/bridge.js', 'serve'] }],
+    );
+    expect(posix[0]?.category).toBe('session');
+  });
+
+  test('native config contributes enabled stdio only and tolerates malformed or missing files', () => {
+    const configDir = mkdtempSync(join(tmpdir(), 'agy-tern-monitor-config-'));
+    tempDirs.push(configDir);
+    const file = join(configDir, 'fixture.json');
+    const server = { command: 'node', args: ['bridge.js'], env: { FIXTURE_KEY: 'fixture-env-marker' } };
+    expect(readNativeMcpProcessCommands(file)).toEqual([]);
+    writeFileSync(file, '{broken');
+    expect(readNativeMcpProcessCommands(file)).toEqual([]);
+    writeFileSync(file, JSON.stringify({ mcpServers: {
+      active: server,
+      disabled: { ...server, args: ['disabled.js'], disabled: true },
+      off: { ...server, enabled: false },
+      remote: { ...server, type: 'http', url: 'https://example.invalid' },
+      malformed: { ...server, args: 1 },
+    } }));
+    const commands = readNativeMcpProcessCommands(file);
+    expect(commands).toEqual([{ name: 'active', command: 'node', args: ['bridge.js'] }]);
+    expect(parseDescendantPsOutput('110 100 110 S 00:03 node disabled.js', 100, commands)[0]?.category).toBe('session');
   });
 
   test('extracts safe session background task log paths and reads bounded tail output', async () => {
