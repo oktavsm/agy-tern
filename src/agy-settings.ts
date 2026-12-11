@@ -23,6 +23,7 @@ export interface OrchestratorSettings {
 }
 
 export interface AgySettingsSnapshot {
+  model?: string;
   orchestrator?: OrchestratorSettings;
   showThinking?: boolean;
   colorScheme?: string;
@@ -115,6 +116,7 @@ export function readAgySettings(settingsPath = defaultAgySettingsPath()): AgySet
     if (!existsSync(settingsPath)) return {};
     const parsed = asPlainObject(JSON.parse(readFileSync(settingsPath, 'utf8')));
     if (!parsed) return {};
+    const model = typeof parsed.model === 'string' ? parsed.model.trim() : '';
     const rawOrch = asPlainObject(parsed.orchestrator);
     const orchestrator = rawOrch
       ? {
@@ -123,6 +125,7 @@ export function readAgySettings(settingsPath = defaultAgySettingsPath()): AgySet
       }
       : undefined;
     return {
+      ...(model && model.length <= 240 && !/[\x00-\x1f\x7f]/.test(model) ? { model } : {}),
       ...(orchestrator && (orchestrator.planner || orchestrator.executor) ? { orchestrator } : {}),
       ...(typeof parsed.showThinking === 'boolean' ? { showThinking: parsed.showThinking } : {}),
       ...(typeof parsed.colorScheme === 'string' ? { colorScheme: parsed.colorScheme } : {}),

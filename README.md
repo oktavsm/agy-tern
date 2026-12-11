@@ -292,6 +292,10 @@ agy-tern --doctor                                 # Verify agy, tern, Bun, plugi
 
 ---
 
+### Native model defaults
+
+New native chats use the model saved by official agy when the active ACP session offers a matching model. Otherwise they keep ACP's reported model. Explicit launch flags outrank an explicit workspace profile, and both outrank agy's saved model. A resumed or loaded conversation keeps its reported settings unless a launch override applies. Previous model and thinking choices recorded by agy-tern are history. Without an explicit reasoning override, agy owns the thinking level.
+
 ## Trust Boundary
 
 - **Subprocess isolation boundary**: `agy-tern` spawns `agy acp --sandbox`, does not implement its own filesystem or terminal RPC servers, and never passes permission-bypass flags. Requesting `--sandbox` does not verify OS-level kernel containment unless enforced by `agy` on the host.

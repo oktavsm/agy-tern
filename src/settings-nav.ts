@@ -5,9 +5,7 @@ import { formatOrchestratorSummary, type AgySettingsSnapshot } from './agy-setti
 import { configLabel, configValues } from './commands';
 import { draftKey, type Draft } from './draft';
 import {
-  DEFAULT_MODEL_ID,
   DEFAULT_PREFS,
-  DEFAULT_THINKING_ID,
   type ComposerLines,
   type DiffMode,
   type MotionPref,
@@ -414,13 +412,13 @@ export function buildSettingsViewData(input: SettingsViewInput): SettingsViewDat
     },
     {
       id: 'model-memory',
-      title: 'Model Defaults & Memory',
+      title: 'Model History',
       page: 'session',
       rows: [
         {
           id: 'rememberModel',
-          label: 'Remember last selected model & thinking level',
-          hint: `Falls back to ${DEFAULT_MODEL_ID} (${DEFAULT_THINKING_ID}) for new sessions until changed`,
+          label: 'Record selected model & thinking level',
+          hint: 'History only. New sessions inherit official agy settings unless CLI or workspace profile overrides them.',
           changed: userPrefs.rememberModel !== DEFAULT_PREFS.rememberModel,
           defaultLabel: DEFAULT_PREFS.rememberModel ? 'On' : 'Off',
           control: { k: 'switch', on: userPrefs.rememberModel },
@@ -429,10 +427,10 @@ export function buildSettingsViewData(input: SettingsViewInput): SettingsViewDat
           id: 'clearRememberedModel',
           label: 'Reset remembered model choice',
           hint: hasSavedModelChoice
-            ? `Saved: ${userPrefs.lastModel ?? DEFAULT_MODEL_ID} · ${userPrefs.lastThinking ?? DEFAULT_THINKING_ID}`
-            : `Using built-in default (${DEFAULT_MODEL_ID} · ${DEFAULT_THINKING_ID})`,
+            ? `Saved: ${userPrefs.lastModel ?? 'unset'} · ${userPrefs.lastThinking ?? 'unset'}`
+            : 'Inheriting official agy settings',
           changed: hasSavedModelChoice,
-          disabled: hasSavedModelChoice ? undefined : 'Already using built-in default',
+          disabled: hasSavedModelChoice ? undefined : 'No recorded model choice',
           control: { k: 'action', act: 'clear-remembered-model', label: 'Use default' },
         },
       ],

@@ -111,9 +111,7 @@ import {
   mergePinnedAndAttachedFiles,
 } from './turn-telemetry';
 import {
-  DEFAULT_MODEL_ID,
   DEFAULT_PREFS,
-  DEFAULT_THINKING_ID,
   PrefsStore,
   type DiffMode,
   type MotionPref,
@@ -2206,7 +2204,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
         localNames.set(forkedId, cleanName);
       }
       await persistActiveTranscript();
-      void startConfigSync(connected, false, true);
+      void startConfigSync(connected, false);
       closePanel();
       phase = 'Ready';
       showToast(`Forked session ${forkedId.slice(0, 8)}`, optionalName?.trim() || 'Parallel ACP thread ready');
@@ -2810,7 +2808,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
   function startConfigSync(
     connected: AgentSession,
     allowExplicitWarnings: boolean,
-    applyDefaults = true,
+    useNativeModel = false,
   ): Promise<void> {
     const token = ++configSyncToken;
     const sessionId = connected.sessionId;
@@ -2820,7 +2818,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     const task = applyPreferredConfigOptions(
       connected,
       allowExplicitWarnings,
-      applyDefaults,
+      useNativeModel,
       () => quitting || token !== configSyncToken || connected.sessionId !== sessionId,
     ).catch(() => {}).finally(() => {
       if (!quitting && token === configSyncToken) {
@@ -2836,14 +2834,13 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
   async function applyPreferredConfigOptions(
     connected: AgentSession,
     allowExplicitWarnings: boolean,
-    applyDefaults = true,
+    useNativeModel: boolean,
     shouldCancel?: () => boolean,
   ): Promise<void> {
     const requestedModel = options.initialConfig?.model;
     const requestedThinking = options.initialConfig?.thinking;
     const requestedMode = options.initialConfig?.mode;
-    const preferredModel = requestedModel ?? (applyDefaults ? (userPrefs.rememberModel && userPrefs.lastModel ? userPrefs.lastModel : DEFAULT_MODEL_ID) : undefined);
-    const preferredThinking = requestedThinking ?? (applyDefaults ? (userPrefs.rememberModel && userPrefs.lastThinking ? userPrefs.lastThinking : DEFAULT_THINKING_ID) : undefined);
+    const preferredModel = requestedModel ?? (useNativeModel ? readAgySettings().model : undefined);
 
     const requests: Array<{ opt: SessionConfigOption | undefined; wanted: string; label: string; explicit: boolean }> = [
       ...(preferredModel ? [{ opt: modelOption(connected.metadata.configOptions), wanted: preferredModel, label: 'model', explicit: !!requestedModel }] : []),
@@ -2853,21 +2850,33 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
         label: 'mode',
         explicit: true,
       }] : []),
-      ...(preferredThinking ? [{ opt: thinkingOption(connected.metadata.configOptions), wanted: preferredThinking, label: 'thinking level', explicit: !!requestedThinking }] : []),
+      ...(requestedThinking ? [{ opt: thinkingOption(connected.metadata.configOptions), wanted: requestedThinking, label: 'thinking level', explicit: true }] : []),
     ];
     for (const item of requests) {
       if (quitting || shouldCancel?.()) break;
       if (!item.opt) {
         if (item.explicit && allowExplicitWarnings) {
           stateManager.getConversation().notice(`Requested --${item.label.replace(' level', '')} "${item.wanted}", but this ACP session did not advertise that option.`);
+        } else if (!item.explicit && allowExplicitWarnings) {
+          stateManager.getConversation().notice('The saved agy model cannot be applied because ACP did not expose a model selector.');
         }
         continue;
       }
-      const matched = configValues(item.opt).find(val =>
-        val.value === item.wanted || val.name.toLowerCase() === item.wanted.toLowerCase());
+      const values = configValues(item.opt);
+      const labels = values.filter(val => val.name.toLowerCase() === item.wanted.toLowerCase());
+      // agy saves the shorter label, while some ACP versions spell out the planner name.
+      const neonOrchestrator = /^orchestrator \((?:gemini 4 )?neon\)$/i;
+      const aliases = !item.explicit && labels.length === 0 && neonOrchestrator.test(item.wanted)
+        ? values.filter(val => neonOrchestrator.test(val.name) || val.value === 'gemini-pro-orchestrator-neon')
+        : [];
+      const matched = values.find(val => val.value === item.wanted)
+        ?? (labels.length === 1 ? labels[0] : undefined)
+        ?? (aliases.length === 1 ? aliases[0] : undefined);
       if (!matched) {
         if (item.explicit && allowExplicitWarnings) {
           stateManager.getConversation().notice(`Requested --${item.label.replace(' level', '')} "${item.wanted}" was not among session options.`, true);
+        } else if (!item.explicit && allowExplicitWarnings) {
+          stateManager.getConversation().notice('The saved agy model is unavailable in this ACP session. Using its current model.');
         }
         continue;
       }
@@ -2878,6 +2887,8 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       } catch (err) {
         if (item.explicit && allowExplicitWarnings) {
           stateManager.getConversation().notice(`Failed to apply --${item.label.replace(' level', '')}: ${err instanceof Error ? err.message : String(err)}`, true);
+        } else if (!item.explicit && allowExplicitWarnings && !shouldCancel?.()) {
+          stateManager.getConversation().notice('Could not apply the saved agy model. Using the current ACP session model.');
         }
       }
     }
@@ -2987,7 +2998,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     runSessionAction(label, async connected => {
       await persistActiveTranscript();
       await openSessionWithFastResume(connected, id, requestedMode);
-      void startConfigSync(connected, false, true);
+      void startConfigSync(connected, false);
       phase = replayCoordinator.isReplaying ? 'Syncing history' : 'Ready';
       closePanel();
       surface?.scroll('main.conversation', 'end');
@@ -3227,7 +3238,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       await persistActiveTranscript();
       clearReplayState();
       await connected.newSession();
-      void startConfigSync(connected, false);
+      void startConfigSync(connected, false, true);
       phase = 'Ready';
       closePanel();
     });
@@ -6074,15 +6085,13 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
           openSessionTabs = recordOpenSessionTab(openSessionTabs, connected.sessionId);
         }
         const targetId = resumeId ?? launch?.conversationId;
-        const loadingExisting = Boolean((targetId && targetId !== connected.sessionId) || (!resumeId && launch?.continueLast));
-        if (!resumeId && !loadingExisting) {
-          void startConfigSync(connected, true, true);
-        }
+        let freshSession = targetId !== connected.sessionId;
         if (quitting) return;
         if (targetId && targetId !== connected.sessionId) {
           try {
             if (connected.capabilities.loadSession || (connected.capabilities.resumeSession && connected.resumeSession)) {
               await openSessionWithFastResume(connected, targetId);
+              freshSession = false;
             } else if (!resumeId) {
               stateManager.getConversation().notice(`Cannot open --conversation ${targetId}: session load/resume not advertised.`, true);
             }
@@ -6090,7 +6099,6 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
             clearReplayState();
             stateManager.getConversation().notice(`Failed to open conversation ${targetId}: ${err instanceof Error ? err.message : String(err)}`, true);
           }
-          void startConfigSync(connected, !resumeId, true);
         } else if (!resumeId && launch?.continueLast && (connected.capabilities.listSessions || canUseOfficialSummaryDb)) {
           try {
             const localRows = canUseOfficialSummaryDb
@@ -6106,8 +6114,8 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
             if (latest && latest.sessionId !== connected.sessionId) {
               if (connected.capabilities.loadSession || (connected.capabilities.resumeSession && connected.resumeSession)) {
                 await openSessionWithFastResume(connected, latest.sessionId);
+                freshSession = false;
               }
-              void startConfigSync(connected, true, true);
             } else if (!latest) {
               stateManager.getConversation().notice('No previous conversation found in this workspace for --continue; started a new session.');
             }
@@ -6117,7 +6125,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
           }
         }
         if (quitting) return;
-        if (!startupSyncingConfig) connectionStage = undefined;
+        void startConfigSync(connected, !resumeId, freshSession);
         phase = replayCoordinator.isReplaying ? 'Syncing history' : 'Ready';
         render();
         if (!replayCoordinator.isReplaying) surface?.scroll('main.conversation', 'end');
@@ -6466,7 +6474,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
               }
               if (effect.act === 'clear-remembered-model') {
                 updatePrefs({ lastModel: undefined, lastThinking: undefined });
-                showToast('Remembered model cleared', `Default for new sessions: ${DEFAULT_MODEL_ID} (${DEFAULT_THINKING_ID})`);
+                showToast('Remembered model cleared', 'New sessions inherit official agy settings.');
                 continue;
               }
               if (effect.act === 'open-permissions') {

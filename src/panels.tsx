@@ -24,9 +24,7 @@ import type { CheckpointDiffSummary, TurnCheckpoint } from './checkpoints';
 import { summarizeTurnTelemetry, type TurnTelemetrySample } from './turn-telemetry';
 import { TernDoc, TernWeb } from './tern-elements';
 import {
-  DEFAULT_MODEL_ID,
   DEFAULT_PREFS,
-  DEFAULT_THINKING_ID,
   type ComposerLines,
   type DiffMode,
   type MotionPref,
@@ -398,7 +396,7 @@ function renderPrefsPanel(ctx: PanelRenderContext): JSX.Element {
     if (typeof rowId !== 'string') return;
     if (rowId === 'clearRememberedModel') {
       ctx.onUpdatePrefs({ lastModel: undefined, lastThinking: undefined });
-      ctx.onShowToast('Remembered model cleared', `Default for new sessions: ${DEFAULT_MODEL_ID} (${DEFAULT_THINKING_ID})`);
+      ctx.onShowToast('Remembered model cleared', 'New sessions inherit official agy settings.');
       return;
     }
     const patch = patchForPrefRowReset(rowId);

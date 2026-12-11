@@ -554,6 +554,8 @@ describe('agy-tern native Tern E2E smoke', () => {
     harness.sendKey('ctrl+o');
     await harness.waitForText('reasoning & tool cards', undefined, 4_000);
     harness.sendText('/thinking off');
+    // Mode metadata can render before its setter finishes and enables sending.
+    await harness.waitForNode(n => n.id === 'dock.shell.composer.line.draft' && n.p['sendable'] === true, 4_000);
     harness.sendKey('enter');
     await harness.waitForText('Live thinking display: OFF', undefined, 4_000);
 
