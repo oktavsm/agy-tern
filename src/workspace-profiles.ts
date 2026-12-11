@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { chmodBestEffort, defaultAgyTernStateDir } from './platform';
+import { isPermissionBypassMode } from './yolo';
 
 /**
  * Non-secret per-workspace preset (model, thinking, mode, extra dirs, and optional AGY_ACCOUNT email hint).
@@ -46,7 +47,8 @@ export function normalizeWorkspaceProfile(raw: unknown): WorkspaceProfile | unde
   const label = cleanString(raw.label, 80);
   const model = cleanString(raw.model, 120);
   const thinking = cleanString(raw.thinking, 40);
-  const mode = cleanString(raw.mode, 40);
+  const requestedMode = cleanString(raw.mode, 40);
+  const mode = requestedMode && !isPermissionBypassMode(requestedMode) ? requestedMode : undefined;
   const agentName = cleanString(raw.agentName, 80);
   const accountHint = cleanAccountHint(raw.accountHint);
   const additionalDirectories = Array.isArray(raw.additionalDirectories)

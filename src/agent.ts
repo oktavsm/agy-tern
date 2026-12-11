@@ -48,6 +48,7 @@ import type {
   TurnUsage,
 } from './contracts';
 import pkg from '../package.json';
+import { agyPermissionFlag, isPermissionBypassMode } from './yolo';
 
 const STARTUP_TIMEOUT_MS = 90_000;
 const CANCEL_WRITE_TIMEOUT_MS = 1_000;
@@ -458,7 +459,7 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
   const processGroup = process.platform !== 'win32';
   const acpArgs = [
     'acp',
-    '--sandbox',
+    agyPermissionFlag(options.yolo),
     ...extraDirs.flatMap(dir => ['--add-dir', dir]),
     ...(options.agentName ? ['--agent', options.agentName] : []),
     ...(options.logFile ? ['--log-file', options.logFile] : []),
@@ -1275,6 +1276,11 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
             : entry.value === value
         ));
       if (!valid) throw new Error(`Invalid value for Antigravity configuration option: ${configId}.`);
+      if (typeof value === 'string' && option.type === 'select' && (option.category === 'mode' || option.id === 'mode')) {
+        const entries = option.options.flatMap(entry => 'options' in entry ? entry.options : [entry]);
+        const label = entries.find(entry => entry.value === value)?.name ?? '';
+        if (isPermissionBypassMode(value) || isPermissionBypassMode(label)) throw new Error('Permission bypass is selected when starting agy-tern. Use --yolo to enable it.');
+      }
     } catch (error) {
       return Promise.reject(error);
     }

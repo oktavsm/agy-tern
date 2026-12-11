@@ -32,6 +32,7 @@ export interface UserPrefs {
   showTimestamps: boolean;
   autoPreviewMedia: boolean;
   notifyOnTurnComplete: boolean;
+  defaultYolo: boolean;
   rememberModel: boolean;
   maxFps: number;
   motion: MotionPref;
@@ -55,6 +56,7 @@ export const DEFAULT_PREFS: Readonly<UserPrefs> = Object.freeze({
   showTimestamps: true,
   autoPreviewMedia: false,
   notifyOnTurnComplete: true,
+  defaultYolo: false,
   rememberModel: true,
   maxFps: 25,
   motion: 'auto',
@@ -109,6 +111,7 @@ export function normalizePrefs(raw: unknown): UserPrefs {
     showTimestamps,
     autoPreviewMedia,
     notifyOnTurnComplete,
+    defaultYolo: raw.defaultYolo === true,
     rememberModel,
     maxFps,
     motion,

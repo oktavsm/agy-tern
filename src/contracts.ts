@@ -130,6 +130,7 @@ export interface InitialConfigRequest {
 export interface AgentOptions {
   cwd: string;
   executable?: string;
+  yolo?: boolean;
   signal?: AbortSignal;
   initialConfig?: InitialConfigRequest;
   additionalDirectories?: readonly string[];

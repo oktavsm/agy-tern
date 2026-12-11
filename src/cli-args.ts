@@ -2,12 +2,13 @@ import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { MotionPref, SurfaceModePref } from './prefs';
+import { agyPermissionFlag, isPermissionBypassMode } from './yolo';
 
 export const CLI_HELP = `agy-tern: native Tern frontend for the official Antigravity CLI
 
 Usage: agy-tern [--cwd DIRECTORY] [--add-dir DIRECTORY]... [--agy EXECUTABLE]
                 [--agent NAME] [--model MODEL] [--mode MODE] [--thinking LEVEL]
-                [--append-system-prompt TEXT] [--log-file PATH] [--sandbox]
+                [--append-system-prompt TEXT] [--log-file PATH] [--yolo | --no-yolo]
                 [--max-fps N] [--motion MODE]
                 [-c | --continue | -r | --resume ID | --conversation ID] [-i PROMPT | PROMPT]
        agy-tern -p PROMPT [--output-format text|json|stream-json] [agy print flags...]
@@ -25,7 +26,9 @@ Usage: agy-tern [--cwd DIRECTORY] [--add-dir DIRECTORY]... [--agy EXECUTABLE]
   --thinking LEVEL         Apply an initial ACP thinking level (low|medium|high|xhigh|max; alias: --effort)
   --append-system-prompt TEXT Append instructions via ACP session metadata when supported
   --log-file PATH          Override the ACP subprocess log file path
-  --sandbox                Request OS terminal sandbox containment (enabled by default in agy-tern)
+  --yolo                   Start official agy with permission bypass and terminal sandboxing off
+  --no-yolo                Request terminal sandboxing for this run, overriding the user default
+  --sandbox                Alias for --no-yolo unless --yolo is also supplied
   --remote-agent           Run on Antigravity Remote Agents via official agy CLI
   --remote-control         Enable Remote Control on startup
   --project ID_OR_NAME     Project ID or name for official agy sessions
@@ -69,6 +72,7 @@ export interface ParsedCliArgs {
   agentName?: string;
   model?: string;
   mode?: string;
+  yolo?: boolean;
   thinking?: string;
   appendSystemPrompt?: string;
   logFile?: string;
@@ -176,6 +180,9 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
     hasPrintOrRemoteFlag
   ) {
     const { agy, cwd, forwarded } = extractAgyOverrideAndCwd(argv, baseCwd);
+    if (forwarded.some(arg => /^(?:--yolo|--no-yolo)(?:=|$)/.test(arg))) {
+      throw new Error('--yolo and --no-yolo are available for interactive agy-tern launches only.');
+    }
     if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) {
       throw new Error(`Not a workspace directory: ${cwd}`);
     }
@@ -254,6 +261,8 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
       'append-system-prompt': { type: 'string' },
       'log-file': { type: 'string' },
       sandbox: { type: 'boolean' },
+      yolo: { type: 'boolean' },
+      'no-yolo': { type: 'boolean' },
       'remote-control': { type: 'boolean' },
       'remote-agent': { type: 'boolean' },
       project: { type: 'string' },
@@ -320,9 +329,10 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
     throw new Error('Pass either -i/--prompt-interactive or a positional prompt, not both.');
   }
 
-  if (values['dangerously-skip-permissions']) {
-    throw new Error('agy-tern does not enable --dangerously-skip-permissions in interactive ACP mode; use official agy directly if you explicitly need permission bypass.');
-  }
+  if (values.yolo && values['no-yolo']) throw new Error('Choose either --yolo or --no-yolo.');
+  if (values.mode && isPermissionBypassMode(values.mode)) throw new Error('Choose --yolo to start agy with permission bypass. --mode selects an ACP session mode.');
+  if (values['dangerously-skip-permissions']) throw new Error('Use --yolo to forward --dangerously-skip-permissions to official agy.');
+  const yolo = values.yolo ? true : values['no-yolo'] || values.sandbox ? false : undefined;
   const logFile = values['log-file']?.trim() || undefined;
   const project = values.project?.trim() || undefined;
   const appendSystemPrompt = values['append-system-prompt'];
@@ -350,6 +360,7 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
     agentName: values.agent,
     model: values.model,
     mode: values.mode,
+    ...(yolo !== undefined ? { yolo } : {}),
     thinking: values.thinking ?? values.effort,
     ...(appendSystemPrompt !== undefined ? { appendSystemPrompt } : {}),
     ...(logFile ? { logFile } : {}),
@@ -369,7 +380,7 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
 /** Forward supported launch flags when falling back to the official interactive `agy` UI. */
 export function buildFallbackAgyArgs(parsed: ParsedCliArgs): string[] {
   return [
-    '--sandbox',
+    agyPermissionFlag(parsed.yolo),
     ...parsed.additionalDirectories.flatMap(dir => ['--add-dir', dir]),
     ...(parsed.agentName ? ['--agent', parsed.agentName] : []),
     ...(parsed.model ? ['--model', parsed.model] : []),

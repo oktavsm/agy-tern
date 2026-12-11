@@ -18,6 +18,7 @@ import { buildSessionResumeCommand, buildTurnOutline, filterTurnOutline } from '
 import { formatAccountSnapshot } from './ui-session-helpers';
 import type { WorkspaceProfile } from './workspace-profiles';
 import { isAllowedWebPreviewUrl } from './output-parser';
+import { agyPermissionFlag } from './yolo';
 import { isMarkdownFilePath, type DocReviewState } from './doc-review';
 import type { GitWorktreeEntry } from './worktrees';
 import type { CheckpointDiffSummary, TurnCheckpoint } from './checkpoints';
@@ -465,6 +466,7 @@ function renderPrefsPanel(ctx: PanelRenderContext): JSX.Element {
 
 function renderSelectConfigPicker(ctx: PanelRenderContext, option: Extract<SessionConfigOption, { type: 'select' }>): JSX.Element {
   const query = ctx.panelDraft.text.trim().toLowerCase();
+  const yoloModePicker = ctx.options.yolo && (option.category === 'mode' || option.id === 'mode');
   const groups = groupSelectConfigOptions(option);
   const visibleGroups = groups
     .filter(group => ctx.pickerTab === 'all' || group.id === ctx.pickerTab)
@@ -490,7 +492,7 @@ function renderSelectConfigPicker(ctx: PanelRenderContext, option: Extract<Sessi
     id: val.value,
     label: val.name,
     detail: val.description ?? (val.value !== val.name ? val.value : undefined),
-    badges: option.currentValue === val.value ? [{ text: 'Current', tone: 'success' }] : undefined,
+    badges: option.currentValue === val.value ? [{ text: yoloModePicker ? 'Current ACP mode' : 'Current', tone: 'success' }] : undefined,
     node: 'pv',
   }));
   const totalCount = groups.reduce((sum, group) => sum + group.options.length, 0);
@@ -509,7 +511,7 @@ function renderSelectConfigPicker(ctx: PanelRenderContext, option: Extract<Sessi
   const orchExecutor = ctx.agySettings?.orchestrator?.executor ?? DEFAULT_ORCHESTRATOR_EXECUTOR;
 
   return <picker key="picker" size={ctx.rLayout.panelSize} title={option.name} icon={isModelPicker ? 'model' : 'settings'}
-    subtitle={option.description ?? 'Options supplied by the active agy ACP session'}
+    subtitle={yoloModePicker ? 'YOLO active · Terminal sandbox off for this launch' : option.description ?? 'Options supplied by the active agy ACP session'}
     placeholder={`Search ${option.name.toLowerCase()}...`}
     query={ctx.panelDraft.text} cursor={ctx.panelDraft.cursor} onEdit={ctx.onEditPanelDraft}
     tabs={tabs} tab={tabs ? ctx.pickerTab : undefined}
@@ -2339,7 +2341,7 @@ function renderUsageDetails(
         ...(tier?.upgradeUri ? [{ k: 'Upgrade URL', v: tier.upgradeUri }] : []),
         { k: 'Account identity', v: ctx.officialLoginStatus ? ctx.officialLoginStatus.summary : 'Official agy shared auth (email not exposed by ACP)' },
         { k: 'Sign-in method', v: authMethodLabel },
-        { k: 'ACP runtime', v: `${ctx.options.executable ?? 'agy'} acp --sandbox (${connectionState})` },
+        { k: 'ACP runtime', v: `${ctx.options.executable ?? 'agy'} acp ${agyPermissionFlag(ctx.options.yolo)} (${connectionState})` },
       ]} />
     </section>
     <section head="Active session & runtime">
@@ -3531,8 +3533,9 @@ export function renderActivePanel(ctx: PanelRenderContext): JSX.Element {
             { k: 'Session mode', v: mode ? configLabel(mode) : 'Not reported by agy' },
             { k: 'Agent profile', v: ctx.options.agentName ?? 'Default' },
             { k: 'Workspace roots', v: ctx.options.additionalDirectories?.length ? `${ctx.options.cwd} (+${ctx.options.additionalDirectories.length} --add-dir)` : ctx.options.cwd },
-            { k: 'Sandbox flag', v: '--sandbox requested' },
-            { k: 'OS containment', v: 'Not reported through ACP; not verified' },
+            { k: 'Launch permissions', v: ctx.options.yolo ? 'YOLO' : 'Standard' },
+            { k: 'Terminal sandbox', v: ctx.options.yolo ? 'Off for this launch' : '--sandbox requested' },
+            { k: 'OS containment', v: ctx.options.yolo ? 'Terminal sandbox not requested' : 'Not reported through ACP; not verified' },
             { k: 'ACP capabilities', v: [
               ...(ctx.agent?.promptCapabilities?.image ? ['image'] : []),
               ...(ctx.agent?.promptCapabilities?.embeddedContext ? ['embeddedContext'] : []),

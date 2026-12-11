@@ -34,7 +34,7 @@
   </p>
 </div>
 
-> **Third-party notice:** `agy-tern` is an independent open-source frontend, not an official Google or Stencil product. Authentication, credentials, model routing, tool execution, and Google API traffic remain inside the official `agy` CLI (`agy acp --sandbox`).
+> **Third-party notice:** `agy-tern` is an independent open-source frontend, not an official Google or Stencil product. Authentication, credentials, model routing, tool execution, and Google API traffic remain inside the official `agy` CLI.
 
 <br />
 
@@ -81,7 +81,7 @@
 flowchart LR
   Tern["Tern Terminal (Desktop / Web / Mobile)"]
   Frontend["agy-tern (Bun + TypeScript)"]
-  CLI["agy acp --sandbox (Official CLI)"]
+  CLI["agy acp (Official CLI)"]
   Google["Auth, Tools & Google APIs"]
   Bridge["agy-tern-bridge (Optional Luau Plugin)"]
 
@@ -185,7 +185,7 @@ Looking for the full catalog from `v0.1.0` through `v3.1.6`? See [FEATURES.md](F
 | **`agy` & ACP Parity** | Native `session/fork` (`/fork`), grouped `/model` families (`All`, `Gemini`, `Orchestrator`, `Claude`), `Alt+O` Orchestrator Planner/Executor settings synced to `~/.gemini/antigravity-cli/settings.json`, `update_steps` `<checklist>` rendering, `_meta.antigravity.autoReview` badges, `SubagentGroupCard`, `/skills`, `/hooks`, `/artifact`, `/codesearch`, and standalone `agy` / `-p` passthrough. |
 | **Git & Sessions** | `git write-tree` checkpoints (`/rewind`), sticky pinned files (`/pin-file`), parallel git worktree tabs (`/worktree`), per-folder presets (`/profile`), live child task monitor (`/tasks`), cross-workspace session search (`/sessions`), daily quota & commit heatmaps (`/usage`, `/commits`), and context telemetry `<chart>` (`/context`). |
 | **Tern Companion Bridge** | Persistent **Antigravity Mission Control** block (`[[blocks]]`, Desktop/Web/Mobile), `agy-cli` native shell lenses (`agy usage`, `conversations`, `mcp`, `plugin`), Carly exports (`list_panes`, `focus_waiting`, `dispatch`, `open_worktree`), `agy-deck` widget bar item, and Linux/macOS/Windows shortcut hooks. |
-| **Explicit Safety** | Strict `agy acp --sandbox` subprocess boundary, zero local token/OAuth storage, and one-time tool approvals (`Tab`, `Ctrl+Y` allow once, `Ctrl+N` deny; `Enter` never auto-approves). |
+| **Explicit Safety** | Sandbox requested by default, zero local token/OAuth storage, and one-time tool approvals (`Tab`, `Ctrl+Y` allow once, `Ctrl+N` deny; `Enter` never auto-approves). |
 
 ---
 
@@ -217,7 +217,8 @@ agy-tern --doctor                                 # Verify agy, tern, Bun, plugi
 | `--mode <id\|name>` | Apply initial ACP `mode` session option once connected |
 | `--thinking`, `--effort <level>` | Apply initial ACP reasoning effort option |
 | `--append-system-prompt <text>` | Append instructions via ACP session metadata when advertised |
-| `--sandbox` / `--log-file <path>` | Request official ACP terminal sandbox containment (enabled by default) or override ACP log path |
+| `--yolo` / `--no-yolo` | Enable official permission bypass with terminal sandboxing off or request sandboxing for this launch |
+| `--sandbox` / `--log-file <path>` | Request terminal sandboxing unless `--yolo` is present, or override the ACP log path |
 | `--project <id>` / `--new-project` / `--remote-control` | Forward official Antigravity project selection and Remote Control startup options |
 | `--max-fps <5-60>` | Cap streaming frame rate (default `25`; lower values such as `15` reduce CPU/battery load) |
 | `--motion <auto\|full\|reduced>` | Override animation preference (`reduced` caps cadence at `<= 12` FPS) |
@@ -296,9 +297,15 @@ agy-tern --doctor                                 # Verify agy, tern, Bun, plugi
 
 New native chats use the model saved by official agy when the active ACP session offers a matching model. Otherwise they keep ACP's reported model. Explicit launch flags outrank an explicit workspace profile, and both outrank agy's saved model. A resumed or loaded conversation keeps its reported settings unless a launch override applies. Previous model and thinking choices recorded by agy-tern are history. Without an explicit reasoning override, agy owns the thinking level.
 
+### YOLO launch permissions
+
+`agy-tern --yolo` selects official agy's permission bypass for one interactive launch. The terminal sandbox is off, and any permission request that reaches the frontend still needs a response. The composer and status bar show `YOLO` separately from agy's session mode. [Antigravity ACP flags](https://antigravity.google/docs/ide/extensions/acp/#flags)
+
+For future launches, open `/settings` > **Permissions & Sandbox** > **Start in YOLO by default**. This agy-tern user preference starts off and applies across workspaces using the same state directory. Use `--no-yolo` to request the sandbox for one launch.
+
 ## Trust Boundary
 
-- **Subprocess isolation boundary**: `agy-tern` spawns `agy acp --sandbox`, does not implement its own filesystem or terminal RPC servers, and never passes permission-bypass flags. Requesting `--sandbox` does not verify OS-level kernel containment unless enforced by `agy` on the host.
+- **Subprocess boundary**: `agy-tern` requests `agy acp --sandbox` by default. An explicitly enabled YOLO launch instead forwards the official `--dangerously-skip-permissions` flag and leaves agy's terminal sandbox off. Actual sandbox enforcement depends on agy and the host. Filesystem and terminal tools stay inside official agy.
 - **Zero credential storage**: No tokens, OAuth state, or account pools are persisted by `agy-tern`. Sign-in and logout modify `agy`'s shared authentication directly.
 - **Explicit approvals**: Tool permission prompts allow only `allow_once` or `reject_once` actions backed by server-provided option IDs. Existing `agy` allow rules still apply inside the subprocess.
 - **Local state & release paths (`0700` dir / `0600` file on POSIX)**: Preferences, session names, prompt history, sanitized transcript caches, templates, workspace profiles, and 24h update cache live under `$XDG_STATE_HOME/agy-tern/` (default `~/.local/state/agy-tern/`, or `%LOCALAPPDATA%\agy-tern\state` on Windows). Standalone releases install under `$XDG_DATA_HOME/agy-tern/` (default `~/.local/share/agy-tern/`, or `%LOCALAPPDATA%\agy-tern\data` on Windows).

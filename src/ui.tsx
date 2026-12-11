@@ -5542,11 +5542,11 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                     {formatOrchestratorSummary(agySettings.orchestrator, configLabel(currentModel))}
                   </button>
                 )}
-                {showComposerBar && currentMode && <button size="sm" variant="quiet" icon="shield"
+                {showComposerBar && (currentMode || options.yolo) && <button key="mode" role="agy.composer.mode" size="sm" variant="quiet" icon="shield"
                   disabled={(!agent || !!permission) && 'Wait until connected'}
-                  title="Session mode (Shift+Tab to cycle, /mode)"
-                  onClick={() => openPanel({ kind: 'config', id: currentMode.id })}>
-                  {configLabel(currentMode)}
+                  title={options.yolo ? 'YOLO active · Terminal sandbox off' : 'Session mode (Shift+Tab to cycle, /mode)'}
+                  onClick={() => openPanel(currentMode ? { kind: 'config', id: currentMode.id } : { kind: 'permissions' })}>
+                  {options.yolo ? 'YOLO' : currentMode && configLabel(currentMode)}
                 </button>}
                 {showComposerBar && composerRate && (
                   <rate key="composer-rate" role="agy.composer.rate"
@@ -5660,6 +5660,11 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                 if (disconnected && !agentConnecting && !authBusy) reconnectAgent();
                 else if (busy && !permission && !authBusy) openPanel({ kind: 'tasks' });
               }} />
+            {options.yolo && <seg key="yolo" priority={9} icon="shield" tone="warning"
+              text="YOLO" title="Terminal sandbox off for this launch"
+              onClick={() => {
+                if (!permission) openPanel(!showComposerBar && currentMode ? { kind: 'config', id: currentMode.id } : { kind: 'permissions' });
+              }} />}
             {st.historyIndex !== undefined && <seg key="history" priority={6} icon="history" tone="accent"
               text={`History ${st.historyIndex + 1}/${promptHistory.length}`}
               title="Up/Down within 1.2s cycles prompts; pause or move cursor to edit lines" />}
@@ -5697,7 +5702,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                 if (agent && !disconnected && !permission) openPanel({ kind: 'config', id: currentThinking.id });
                 else showToast('Cannot open Thinking level', configLockReason() ?? 'Wait until connected');
               }} />}
-            {!showComposerBar && <seg key="mode" priority={6} icon="shield"
+            {!showComposerBar && !options.yolo && <seg key="mode" priority={6} icon="shield"
               tone={(!agent || !!permission) ? 'muted' : undefined}
               text={currentMode ? configLabel(currentMode) : 'Permissions'}
               hovercard={cachedHoverKv(

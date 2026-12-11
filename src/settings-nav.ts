@@ -499,9 +499,17 @@ export function buildSettingsViewData(input: SettingsViewInput): SettingsViewDat
         }]),
         {
           id: 'sandbox-flag',
-          label: 'Sandbox status (--sandbox)',
-          hint: `Launched ${input.options.executable ?? 'agy'} acp --sandbox in ${input.workspaceName}; OS containment and rules are enforced by agy`,
+          label: 'Terminal sandbox',
+          hint: input.options.yolo ? 'Off for this launch (YOLO)' : '--sandbox requested; containment and rules are enforced by agy',
           control: { k: 'action', act: 'open-permissions', label: 'View details' },
+        },
+        {
+          id: 'defaultYolo',
+          label: 'Start in YOLO by default',
+          hint: 'For future launches. Official agy skips most approvals and turns off its terminal sandbox.',
+          changed: userPrefs.defaultYolo !== DEFAULT_PREFS.defaultYolo,
+          defaultLabel: 'Off',
+          control: { k: 'switch', on: userPrefs.defaultYolo },
         },
         {
           id: 'account-shortcut',
@@ -601,6 +609,7 @@ const BOOLEAN_PREF_KEYS = new Set<keyof UserPrefs>([
   'showTimestamps',
   'autoPreviewMedia',
   'notifyOnTurnComplete',
+  'defaultYolo',
   'rememberModel',
   'showKeyLegend',
   'showSessionTabs',
