@@ -1,6 +1,6 @@
 # agy-tern
 
-Bun + TypeScript frontend. ACP v1 connects to the official `agy acp --sandbox` subprocess; Tern Surface Protocol draws the native UI. Read README.md for the trust boundary and commands.
+Bun + TypeScript frontend. ACP v1 connects to the official `agy acp --sandbox` subprocess by default (explicit `--yolo` opt-in forwards `--dangerously-skip-permissions` without `--sandbox`; workspace profiles cannot enable YOLO); Tern Surface Protocol draws the native UI. Read README.md for the trust boundary and commands.
 
 Keep authentication, tools and Google traffic inside the official CLI. Advertise only implemented ACP capabilities. Permission choices must use server-provided IDs; cancellation and shutdown resolve pending requests as cancelled. Existing Antigravity permission rules still apply. Requesting `--sandbox` does not establish that OS containment is available.
 

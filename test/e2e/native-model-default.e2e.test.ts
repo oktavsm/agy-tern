@@ -134,3 +134,14 @@ test('native model defaults preserve loaded conversation settings and ignore una
   expect(seen.some(r => ['session/load', 'session/resume'].includes(r.event))).toBe(true);
   expect(seen.filter(r => r.event === 'session/set_config_option')).toEqual([]);
 }, 15_000);
+
+test('native settings with parenthesized reasoning effort inherits both model and thinking level cleanly', async () => {
+  const { iso, log } = await setup();
+  await writeNativeSettings(iso, JSON.stringify({ model: 'Large synthetic model (Low)' }));
+  const harness = await launch(iso, log);
+  await status(harness, 'model=fixture-large, thought_level=low, mode=default');
+  const seen = await records(log);
+  const setters = seen.filter(r => r.event === 'session/set_config_option');
+  expect(setters.map(r => [r.configId, r.value])).toEqual([['model', 'fixture-large'], ['thought_level', 'low']]);
+  expect(harness.extractText('main')).not.toContain('saved agy model is unavailable');
+});

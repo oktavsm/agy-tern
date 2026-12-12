@@ -11,6 +11,7 @@ import {
   isOrchestratorModelId,
   listSessionArtifacts,
   parseModelLabelAndEffort,
+  parseSavedAgyModelSetting,
   readAgySettings,
   searchWorkspaceCode,
   updateAgySettings,
@@ -85,6 +86,15 @@ describe('agy settings, orchestrator, skills, hooks, artifacts, and code search'
     expect(isOrchestratorModelId('orchestrator-neon')).toBe(true);
     expect(isOrchestratorModelId('gemini-4-neon')).toBe(false);
     expect(parseModelLabelAndEffort('Gemini 4 Neon (xhigh)')).toEqual({ base: 'Gemini 4 Neon', effort: 'XHigh' });
+    expect(parseSavedAgyModelSetting('Gemini 4 Neon (Medium)')).toEqual({
+      raw: 'Gemini 4 Neon (Medium)',
+      base: 'Gemini 4 Neon',
+      effort: 'medium',
+    });
+    expect(parseSavedAgyModelSetting('Orchestrator (Neon)')).toEqual({
+      raw: 'Orchestrator (Neon)',
+      base: 'Orchestrator (Neon)',
+    });
     expect(formatOrchestratorModelLabel('Claude Sonnet 5.5', 'high')).toBe('Claude Sonnet 5.5 (High)');
 
     const choices = buildOrchestratorChoices([

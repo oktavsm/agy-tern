@@ -171,6 +171,45 @@ function matchConfiguredMcp(commandLine: string, definitions: readonly McpProces
   });
 }
 
+const SAFE_MCP_NAME_RE = /^[a-z0-9_.-]{1,64}$/i;
+
+function sanitizeMcpDisplayName(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  const cleaned = raw.trim().replace(/^@/, '').replace(/\//g, '-').replace(/@[^@]+$/, '').replace(/\.exe$/i, '');
+  return SAFE_MCP_NAME_RE.test(cleaned) ? cleaned : undefined;
+}
+
+/** Extract a safe, non-argument display name for a heuristic-matched MCP helper command. */
+function inferHeuristicMcpName(commandLine: string): string | undefined {
+  const normalized = commandLine.replace(/\s+/g, ' ').trim();
+  if (!normalized) return undefined;
+  const wrapped = SHELL_WRAPPER_RE.exec(normalized);
+  const inner = wrapped?.[2]?.trim() || normalized;
+  const tokens = inner.split(/\s+/).map(stripShellQuotes).filter(Boolean);
+  if (!tokens.length) return undefined;
+
+  const base0 = basename(tokens[0]!).replace(/\.exe$/i, '');
+  if (MCP_BIN_NAME_RE.test(base0) || tokens[1]?.toLowerCase() === 'mcp') {
+    return sanitizeMcpDisplayName(base0);
+  }
+  for (let i = 1; i < tokens.length; i++) {
+    const token = tokens[i]!;
+    if (!token || token.startsWith('-')) continue;
+    if (/^(?:tool|uvx|exec)$/i.test(token)) continue;
+    const tokenBase = basename(token).replace(/@[^@]+$/, '');
+    if (
+      MCP_BIN_NAME_RE.test(tokenBase)
+      || /^mcp[-_]server/i.test(tokenBase)
+      || /^@playwright\/mcp\b/i.test(token)
+      || /^rea-agents\b/i.test(token)
+      || tokens[i + 1]?.toLowerCase() === 'mcp'
+    ) {
+      return sanitizeMcpDisplayName(token.startsWith('@') ? token : tokenBase);
+    }
+  }
+  return undefined;
+}
+
 function collectDescendantProcesses(rows: readonly RawPsRow[], rootPid: number, commands: readonly McpProcessCommand[], windows = false): LiveProcessInfo[] {
   const byParent = new Map<number, RawPsRow[]>();
   for (const row of rows) {
@@ -181,17 +220,25 @@ function collectDescendantProcesses(rows: readonly RawPsRow[], rootPid: number, 
 
   const descendants: LiveProcessInfo[] = [];
   const seen = new Set<number>([rootPid]);
-  const queue: Array<{ pid: number; inMcpSubtree: boolean }> = [{ pid: rootPid, inMcpSubtree: false }];
+  const queue: Array<{ pid: number; inMcpSubtree: boolean; mcpOwnerName?: string }> = [{ pid: rootPid, inMcpSubtree: false }];
   while (queue.length) {
-    const { pid: parentPid, inMcpSubtree } = queue.shift()!;
+    const { pid: parentPid, inMcpSubtree, mcpOwnerName } = queue.shift()!;
     for (const child of byParent.get(parentPid) ?? []) {
       if (seen.has(child.pid)) continue;
       seen.add(child.pid);
       const configured = inMcpSubtree ? undefined : matchConfiguredMcp(child.commandLine, commands, windows);
-      const isMcp = inMcpSubtree || Boolean(configured) || isMcpHelperCommand(child.commandLine);
-      const mcpLabel = configured && /^[a-z0-9_.-]{1,64}$/i.test(configured.name)
-        ? `MCP helper · ${configured.name}` : 'MCP helper';
-      queue.push({ pid: child.pid, inMcpSubtree: isMcp });
+      const heuristic = !inMcpSubtree && !configured && isMcpHelperCommand(child.commandLine);
+      const isMcp = inMcpSubtree || Boolean(configured) || heuristic;
+      const rootName = configured
+        ? sanitizeMcpDisplayName(configured.name)
+        : heuristic
+          ? inferHeuristicMcpName(child.commandLine)
+          : undefined;
+      const nextOwnerName = inMcpSubtree ? mcpOwnerName : rootName;
+      const mcpLabel = inMcpSubtree
+        ? (mcpOwnerName ? `MCP helper · ${mcpOwnerName} (child)` : 'MCP helper')
+        : (rootName ? `MCP helper · ${rootName}` : 'MCP helper');
+      queue.push({ pid: child.pid, inMcpSubtree: isMcp, mcpOwnerName: nextOwnerName });
       descendants.push({
         pid: child.pid,
         ppid: child.ppid,

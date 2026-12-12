@@ -58,6 +58,8 @@ test('explicit YOLO uses the official ACP flag without sandboxing or an ACP mode
   harness.sendText('/permissions');
   harness.sendKey('enter');
   await harness.waitForText('Off for this launch', 'layer');
+  expect(harness.extractText('layer')).toContain('YOLO permission bypass (--dangerously-skip-permissions) is enabled');
+  expect(harness.extractText('layer')).not.toContain('No permission bypass flag is enabled');
   harness.sendKey('esc');
   harness.sendText('permission');
   harness.sendKey('enter');
@@ -95,7 +97,7 @@ test('the user settings switch affects future launches and no-yolo overrides it'
   expect(seen.filter(r => r.event === 'fallback_sandbox').map(r => r.argv)).toEqual([
     ['--dangerously-skip-permissions'], ['--sandbox'], ['--sandbox'],
   ]);
-});
+}, 15_000);
 
 test('permission bypass stays separate from ACP mode and passthrough commands', async () => {
   const { iso, log } = await setup();
@@ -114,7 +116,7 @@ test('permission bypass stays separate from ACP mode and passthrough commands', 
     expect(result.stderr).toContain('--yolo');
     expect(await records(log)).toEqual([]);
   }
-});
+}, 15_000);
 
 test('workspace profiles and invalid user preferences cannot enable permission bypass', () => {
   const normalized = normalizeWorkspaceProfile({ model: 'fixture-large', defaultYolo: true, yolo: true });

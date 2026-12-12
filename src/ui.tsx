@@ -17,6 +17,7 @@ import {
   isOrchestratorModelId,
   listSessionArtifacts,
   parseModelLabelAndEffort,
+  parseSavedAgyModelSetting,
   readAgySettings,
   searchWorkspaceCode,
   updateAgySettings,
@@ -1768,6 +1769,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     }
     runExtAction(async reqSignal => {
       await addMcpServer({ ...options, signal }, spec, reqSignal);
+      mcpProcessCommands = readNativeMcpProcessCommands();
       mcpServers = await listMcpServers({ ...options, signal }, reqSignal);
       if (!quitting) {
         pickerSelected = spec.name;
@@ -1799,6 +1801,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
   function runRemoveMcp(name: string): void {
     runExtAction(async reqSignal => {
       await removeMcpServer({ ...options, signal }, name, reqSignal);
+      mcpProcessCommands = readNativeMcpProcessCommands();
       mcpServers = await listMcpServers({ ...options, signal }, reqSignal);
       if (!quitting) {
         pickerSelected = mcpServers[0]?.name ?? '';
@@ -2840,46 +2843,90 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     const requestedModel = options.initialConfig?.model;
     const requestedThinking = options.initialConfig?.thinking;
     const requestedMode = options.initialConfig?.mode;
-    const preferredModel = requestedModel ?? (useNativeModel ? readAgySettings().model : undefined);
+    const rawNativeModel = !requestedModel && useNativeModel ? readAgySettings().model : undefined;
+    const nativeSaved = rawNativeModel ? parseSavedAgyModelSetting(rawNativeModel) : undefined;
+    const preferredModel = requestedModel ?? nativeSaved?.raw;
+    const orchestratorAliasRe = /^orchestrator \((?:gemini(?:\s+\d+(?:\.\d+)?)?\s+)?([^()]+)\)$/i;
 
-    const requests: Array<{ opt: SessionConfigOption | undefined; wanted: string; label: string; explicit: boolean }> = [
-      ...(preferredModel ? [{ opt: modelOption(connected.metadata.configOptions), wanted: preferredModel, label: 'model', explicit: !!requestedModel }] : []),
+    const matchOptionValue = (
+      opt: SessionConfigOption,
+      wanted: string,
+      explicit: boolean,
+      fallbackBase?: string,
+    ) => {
+      const values = configValues(opt);
+      const exactId = values.find(val => val.value === wanted);
+      if (exactId) return exactId;
+      const lowerWanted = wanted.toLowerCase();
+      const labels = values.filter(val => val.name.toLowerCase() === lowerWanted);
+      if (labels.length === 1) return labels[0];
+      if (!explicit && fallbackBase && fallbackBase.toLowerCase() !== lowerWanted) {
+        const lowerBase = fallbackBase.toLowerCase();
+        const baseLabels = values.filter(val => val.name.toLowerCase() === lowerBase);
+        if (baseLabels.length === 1) return baseLabels[0];
+      }
+      if (!explicit) {
+        const aliasTarget = orchestratorAliasRe.exec(fallbackBase ?? wanted)?.[1]?.trim().toLowerCase();
+        if (aliasTarget) {
+          const aliases = values.filter(val => {
+            const candidate = orchestratorAliasRe.exec(val.name)?.[1]?.trim().toLowerCase();
+            return candidate === aliasTarget || val.value.toLowerCase() === `gemini-pro-orchestrator-${aliasTarget}`;
+          });
+          if (aliases.length === 1) return aliases[0];
+        }
+      }
+      return undefined;
+    };
+
+    const requests: Array<{
+      opt: SessionConfigOption | undefined;
+      wanted: string;
+      fallbackBase?: string;
+      label: string;
+      explicit: boolean;
+      silentMissing?: boolean;
+    }> = [
+      ...(preferredModel ? [{
+        opt: modelOption(connected.metadata.configOptions),
+        wanted: preferredModel,
+        fallbackBase: nativeSaved?.base,
+        label: 'model',
+        explicit: !!requestedModel,
+      }] : []),
       ...(requestedMode ? [{
         opt: connected.metadata.configOptions.find(o => o.category === 'mode' || o.id === 'mode'),
         wanted: requestedMode,
         label: 'mode',
         explicit: true,
       }] : []),
-      ...(requestedThinking ? [{ opt: thinkingOption(connected.metadata.configOptions), wanted: requestedThinking, label: 'thinking level', explicit: true }] : []),
+      ...(requestedThinking ? [{
+        opt: thinkingOption(connected.metadata.configOptions),
+        wanted: requestedThinking,
+        label: 'thinking level',
+        explicit: true,
+      }] : []),
     ];
+    let nativeModelResolved = false;
     for (const item of requests) {
       if (quitting || shouldCancel?.()) break;
       if (!item.opt) {
         if (item.explicit && allowExplicitWarnings) {
           stateManager.getConversation().notice(`Requested --${item.label.replace(' level', '')} "${item.wanted}", but this ACP session did not advertise that option.`);
-        } else if (!item.explicit && allowExplicitWarnings) {
+        } else if (!item.explicit && !item.silentMissing && allowExplicitWarnings) {
           stateManager.getConversation().notice('The saved agy model cannot be applied because ACP did not expose a model selector.');
         }
         continue;
       }
-      const values = configValues(item.opt);
-      const labels = values.filter(val => val.name.toLowerCase() === item.wanted.toLowerCase());
-      // agy saves the shorter label, while some ACP versions spell out the planner name.
-      const neonOrchestrator = /^orchestrator \((?:gemini 4 )?neon\)$/i;
-      const aliases = !item.explicit && labels.length === 0 && neonOrchestrator.test(item.wanted)
-        ? values.filter(val => neonOrchestrator.test(val.name) || val.value === 'gemini-pro-orchestrator-neon')
-        : [];
-      const matched = values.find(val => val.value === item.wanted)
-        ?? (labels.length === 1 ? labels[0] : undefined)
-        ?? (aliases.length === 1 ? aliases[0] : undefined);
+      const matched = matchOptionValue(item.opt, item.wanted, item.explicit, item.fallbackBase);
       if (!matched) {
         if (item.explicit && allowExplicitWarnings) {
           stateManager.getConversation().notice(`Requested --${item.label.replace(' level', '')} "${item.wanted}" was not among session options.`, true);
-        } else if (!item.explicit && allowExplicitWarnings) {
+        } else if (!item.explicit && !item.silentMissing && allowExplicitWarnings) {
           stateManager.getConversation().notice('The saved agy model is unavailable in this ACP session. Using its current model.');
         }
         continue;
       }
+      if (!item.explicit && item.label === 'model') nativeModelResolved = true;
       if (item.opt.currentValue === matched.value) continue;
       try {
         await connected.setConfigOption(item.opt.id, matched.value);
@@ -2887,8 +2934,22 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       } catch (err) {
         if (item.explicit && allowExplicitWarnings) {
           stateManager.getConversation().notice(`Failed to apply --${item.label.replace(' level', '')}: ${err instanceof Error ? err.message : String(err)}`, true);
-        } else if (!item.explicit && allowExplicitWarnings && !shouldCancel?.()) {
+        } else if (!item.explicit && !item.silentMissing && allowExplicitWarnings && !shouldCancel?.()) {
           stateManager.getConversation().notice('Could not apply the saved agy model. Using the current ACP session model.');
+        }
+      }
+    }
+    if (!requestedThinking && nativeModelResolved && nativeSaved?.effort && !quitting && !shouldCancel?.()) {
+      const thinkOpt = thinkingOption(connected.metadata.configOptions);
+      if (thinkOpt) {
+        const matchedEffort = matchOptionValue(thinkOpt, nativeSaved.effort, false);
+        if (matchedEffort && thinkOpt.currentValue !== matchedEffort.value) {
+          try {
+            await connected.setConfigOption(thinkOpt.id, matchedEffort.value);
+            metadata = connected.metadata;
+          } catch {
+            // Leave ACP's reported thinking level intact if the effort setter rejects.
+          }
         }
       }
     }
@@ -3310,7 +3371,10 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       : followUpFocus;
     surface?.focus(targetFocus);
     if (next.kind === 'report') loadReport(next.report);
-    if (next.kind === 'tasks' || next.kind === 'task-inspect') refreshLiveProcesses();
+    if (next.kind === 'tasks' || next.kind === 'task-inspect') {
+      mcpProcessCommands = readNativeMcpProcessCommands();
+      refreshLiveProcesses();
+    }
     if (next.kind === 'commits') loadCommitHistory();
     if (next.kind === 'remote-control') loadRemoteControlStatus();
     if (next.kind === 'mcp' || next.kind === 'plugins' || next.kind === 'agents') loadExtensions(next.kind);

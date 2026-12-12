@@ -202,6 +202,21 @@ export function parseModelLabelAndEffort(label: string): { base: string; effort?
   return { base, effort: normalized };
 }
 
+const KNOWN_REASONING_EFFORTS = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
+
+/**
+ * Parse an official `agy` saved model value from `settings.json` (e.g. `"Gemini 4 Neon (Medium)"`
+ * or `"Orchestrator (Neon)"`) into its base model label and an optional recognized reasoning effort.
+ */
+export function parseSavedAgyModelSetting(raw: string): { raw: string; base: string; effort?: string } {
+  const trimmed = raw.trim();
+  const parsed = parseModelLabelAndEffort(trimmed);
+  if (parsed.effort && KNOWN_REASONING_EFFORTS.has(parsed.effort.toLowerCase())) {
+    return { raw: trimmed, base: parsed.base, effort: parsed.effort.toLowerCase() };
+  }
+  return { raw: trimmed, base: trimmed };
+}
+
 export function formatOrchestratorModelLabel(base: string, effort: string): string {
   const normalized = EFFORT_ORDER.find(candidate => candidate.toLowerCase() === effort.trim().toLowerCase()) ?? effort.trim();
   return normalized ? `${base.trim()} (${normalized})` : base.trim();

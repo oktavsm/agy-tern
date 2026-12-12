@@ -108,7 +108,22 @@ describe('task-monitor live process tree helpers', () => {
     expect(tree.filter(p => p.category === 'mcp').map(p => p.pid)).toEqual([510, 511, 512]);
     expect(tree.filter(p => p.category === 'session').map(p => p.pid)).toEqual([520, 521, 522, 523, 524]);
     expect(tree[0]?.summary).toBe('MCP helper · editor-bridge');
+    expect(tree[1]?.summary).toBe('MCP helper · editor-bridge (child)');
     expect(tree[0]?.commandLine).not.toContain('/opt/example/bridge.js');
+    expect(tree[1]?.commandLine).not.toContain('renderer');
+
+    const heuristicTree = parseDescendantPsOutput([
+      '  500     1   500 Ss   01:20 agy acp --sandbox',
+      '  505   500   505 Sl   21:03 /home/user/.local/bin/figcraft-cli mcp --automation-read-root /tmp/secret',
+      '  506   500   506 Sl   21:03 /home/user/.local/bin/zapfast-mcp',
+      '  507   500   507 Sl   21:03 /opt/bin/uv tool uvx mcp-server-fetch',
+    ].join('\n'), 500);
+    expect(heuristicTree.map(p => p.summary)).toEqual([
+      'MCP helper · figcraft-cli',
+      'MCP helper · zapfast-mcp',
+      'MCP helper · mcp-server-fetch',
+    ]);
+    expect(heuristicTree[0]?.commandLine).not.toContain('/tmp/secret');
   });
 
   test('matches quoted Windows paths with spaces and leaves ambiguous POSIX paths visible', () => {
