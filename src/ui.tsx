@@ -14,6 +14,7 @@ import {
   discoverAgySkills,
   formatOrchestratorModelLabel,
   formatOrchestratorSummary,
+  formatSavedAgyModelSetting,
   isOrchestratorModelId,
   listSessionArtifacts,
   parseModelLabelAndEffort,
@@ -2846,6 +2847,27 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
 
   type ModelPolicy = 'inherit' | 'restore' | 'preserve' | 'fork';
 
+  function syncNativeModelSetting(connected: AgentSession): void {
+    const mOpt = modelOption(connected.metadata.configOptions);
+    if (mOpt?.type !== 'select') return;
+    const selectedModel = configValues(mOpt).find(v => v.value === mOpt.currentValue);
+    if (!selectedModel) return;
+    const tOpt = thinkingOption(connected.metadata.configOptions);
+    const selectedEffort = tOpt?.type === 'select'
+      ? configValues(tOpt).find(v => v.value === tOpt.currentValue)
+      : undefined;
+    const formatted = formatSavedAgyModelSetting(
+      selectedModel.value,
+      selectedModel.name,
+      selectedEffort?.value ?? selectedEffort?.name,
+      connected.metadata.availableModels,
+    );
+    if (!formatted) return;
+    try {
+      agySettings = updateAgySettings({ model: formatted });
+    } catch {}
+  }
+
   function rememberSessionModel(connected: AgentSession): void {
     if (!userPrefs.rememberModel) return;
     const option = modelOption(connected.metadata.configOptions);
@@ -3543,11 +3565,18 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       return active.setConfigOption(option.id, value);
     }).then(() => {
       if (quitting || myToken !== configSyncToken) return;
-      if (userPrefs.rememberModel && typeof value === 'string') {
-        if (option.category === 'model' || option.id === 'model') {
-          rememberSessionModel(active);
-          updatePrefs({ lastModel: value });
-        } else if (option.category === 'thought_level' || option.id === 'thought_level') updatePrefs({ lastThinking: value });
+      const isModelOpt = option.category === 'model' || option.id === 'model';
+      const isThinkingOpt = option.category === 'thought_level' || option.id === 'thought_level';
+      if (typeof value === 'string' && (isModelOpt || isThinkingOpt)) {
+        if (userPrefs.rememberModel) {
+          if (isModelOpt) {
+            rememberSessionModel(active);
+            updatePrefs({ lastModel: value });
+          } else {
+            updatePrefs({ lastThinking: value });
+          }
+        }
+        syncNativeModelSetting(active);
       }
       if (panel?.kind === 'config' && panel.id === option.id) {
         const returnedToSettings = settingsChildPanel;

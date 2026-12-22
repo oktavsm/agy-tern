@@ -367,3 +367,58 @@ test('native /fork records the inherited main model for the forked conversation'
   const models = new SessionModels(iso.cwd, join(state, 'session-models'));
   expect(await models.get('e2e-session-fork-2')).toBe('gemini-pro-orchestrator-neon');
 }, 15_000);
+
+test('switching model and effort persists to native settings and restores on next launch', async () => {
+  const { iso, log } = await setup();
+  const settingsFile = await writeNativeSettings(iso, JSON.stringify({
+    customKey: 'keep',
+    model: 'Small synthetic model (Medium)',
+  }));
+  const first = await launch(iso, log);
+  await status(first, 'model=fixture-small, thought_level=medium, mode=default');
+
+  first.sendText('/model fixture-large');
+  first.sendKey('enter');
+  await first.waitForText('Large synthetic model', 'dock');
+  await first.waitForReady();
+
+  first.sendText('/effort low');
+  first.sendKey('enter');
+  await first.waitForText('Low', 'dock');
+  await first.waitForReady();
+  first.sendText('/fixture-status');
+  first.sendKey('enter');
+  await status(first, 'model=fixture-large, thought_level=low, mode=default');
+  await first.close();
+
+  const saved = JSON.parse(await readFile(settingsFile, 'utf8')) as Record<string, unknown>;
+  expect(saved.customKey).toBe('keep');
+  expect(saved.model).toBe('Large synthetic model (Low)');
+
+  await writeFile(log, '');
+  const second = await launch(iso, log);
+  await status(second, 'model=fixture-large, thought_level=low, mode=default');
+  const seen = await records(log);
+  expect(seen.filter(r => r.event === 'session/set_config_option').map(r => [r.configId, r.value]))
+    .toEqual([['model', 'fixture-large'], ['thought_level', 'low']]);
+}, 15_000);
+
+test('one-shot model prompt and rejected switch do not overwrite native settings', async () => {
+  const { iso, log } = await setup();
+  const settingsFile = await writeNativeSettings(iso, JSON.stringify({ model: 'Large synthetic model (High)' }));
+  const harness = await launch(iso, log);
+  await status(harness, 'model=fixture-large, thought_level=high, mode=default');
+
+  harness.sendText('/model fixture-small /fixture-status');
+  harness.sendKey('enter');
+  await status(harness, 'model=fixture-small');
+  await harness.waitForText('Large synthetic model', 'dock');
+
+  harness.sendText('/model fixture-rejected');
+  harness.sendKey('enter');
+  await harness.waitForText('fixture config selection rejected');
+  await harness.close();
+
+  const saved = JSON.parse(await readFile(settingsFile, 'utf8')) as Record<string, unknown>;
+  expect(saved.model).toBe('Large synthetic model (High)');
+}, 15_000);

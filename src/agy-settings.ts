@@ -140,7 +140,7 @@ export function readAgySettings(settingsPath = defaultAgySettingsPath()): AgySet
 
 /** Atomically update non-secret keys in official settings.json with 0600 permissions while preserving unknown keys. */
 export function updateAgySettings(
-  patch: Partial<Pick<AgySettingsSnapshot, 'orchestrator' | 'showThinking' | 'colorScheme'>>,
+  patch: Partial<Pick<AgySettingsSnapshot, 'model' | 'orchestrator' | 'showThinking' | 'colorScheme'>>,
   settingsPath = defaultAgySettingsPath(),
 ): AgySettingsSnapshot {
   let base: Record<string, unknown> = {};
@@ -151,6 +151,15 @@ export function updateAgySettings(
     }
   } catch {
     throw new Error(`Cannot safely update malformed settings file: ${settingsPath}`);
+  }
+
+  if ('model' in patch) {
+    const cleanModel = patch.model?.trim();
+    if (!cleanModel) {
+      delete base.model;
+    } else if (cleanModel.length <= 240 && !/[\x00-\x1f\x7f]/.test(cleanModel)) {
+      base.model = cleanModel;
+    }
   }
 
   if ('orchestrator' in patch) {
@@ -220,6 +229,49 @@ export function parseSavedAgyModelSetting(raw: string): { raw: string; base: str
 export function formatOrchestratorModelLabel(base: string, effort: string): string {
   const normalized = EFFORT_ORDER.find(candidate => candidate.toLowerCase() === effort.trim().toLowerCase()) ?? effort.trim();
   return normalized ? `${base.trim()} (${normalized})` : base.trim();
+}
+
+export function formatSavedAgyModelSetting(
+  modelId: string,
+  modelName: string,
+  effort?: string,
+  availableModels?: readonly AvailableModelInfo[],
+): string | undefined {
+  const cleanId = modelId.trim();
+  const cleanName = modelName.trim();
+  if (!cleanId && !cleanName) return undefined;
+
+  const isOrchestrator = isOrchestratorModelId(cleanId) || isOrchestratorModelId(cleanName);
+  const rawEffort = !isOrchestrator ? effort?.trim() : undefined;
+  const effortLabel = rawEffort && KNOWN_REASONING_EFFORTS.has(rawEffort.toLowerCase())
+    ? (EFFORT_ORDER.find(candidate => candidate.toLowerCase() === rawEffort.toLowerCase()) ?? rawEffort)
+    : undefined;
+
+  if (availableModels?.length) {
+    if (effortLabel) {
+      const targetId = `${cleanId}-${effortLabel}`.toLowerCase();
+      const byId = availableModels.find(entry => entry.modelId.toLowerCase() === targetId);
+      if (byId?.name.trim()) return byId.name.trim();
+      const lowerBase = parseSavedAgyModelSetting(cleanName).base.toLowerCase();
+      const lowerEffort = effortLabel.toLowerCase();
+      const byLabel = availableModels.find(entry => {
+        const parsed = parseSavedAgyModelSetting(entry.name);
+        return parsed.effort === lowerEffort && parsed.base.toLowerCase() === lowerBase;
+      });
+      if (byLabel?.name.trim()) return byLabel.name.trim();
+    } else {
+      const byId = availableModels.find(entry => entry.modelId === cleanId);
+      if (byId?.name.trim()) return byId.name.trim();
+      const lowerName = cleanName.toLowerCase();
+      const byName = availableModels.find(entry => entry.name.trim().toLowerCase() === lowerName);
+      if (byName?.name.trim()) return byName.name.trim();
+    }
+  }
+
+  if (!cleanName) return undefined;
+  if (!effortLabel) return cleanName;
+  const parsed = parseSavedAgyModelSetting(cleanName);
+  return `${parsed.base} (${effortLabel})`;
 }
 
 function collectFamilyEfforts(availableModels: readonly AvailableModelInfo[]): Map<string, string[]> {
