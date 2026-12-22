@@ -2,6 +2,20 @@
 
 All notable changes to `agy-tern` are documented in this file.
 
+## [3.2.1] - 2026-12-22
+
+Special thanks to [@CNife](https://github.com/CNife) for contributing three pull requests (#16, #17, and #18) improving Gemini model matching, round-trip `settings.json` sync, and exec-rewritten/plugin stdio MCP process classification.
+
+### Fixed & Improved
+- **Sync Model & Effort Changes Back to Official `settings.json`** (by [@CNife](https://github.com/CNife) in [#18](https://github.com/oktavsm/agy-tern/pull/18)):
+  - Extended `updateAgySettings` and added `formatSavedAgyModelSetting` in [src/agy-settings.ts](src/agy-settings.ts) and [src/ui.tsx](src/ui.tsx) so explicit `/model` and `/effort` switches persist atomically (`0600`) to `~/.gemini/antigravity-cli/settings.json` while leaving one-shot prompts and rejected switches untouched.
+- **Version-Tolerant Saved Gemini Model Matching** (by [@CNife](https://github.com/CNife) in [#16](https://github.com/oktavsm/agy-tern/pull/16), closes [#14](https://github.com/oktavsm/agy-tern/issues/14)):
+  - Extended `matchOptionValue` in [src/ui.tsx](src/ui.tsx) to resolve saved non-explicit Gemini labels by option slug (`toOptionSlug`) or versionless Gemini display name (including split base model + `thought_level`), while rejecting ambiguous candidates and preventing cross-matching across conflicting explicit version numbers.
+- **Exec-Rewritten & Plugin Stdio MCP Helper Classification** (by [@CNife](https://github.com/CNife) in [#17](https://github.com/oktavsm/agy-tern/pull/17), closes [#15](https://github.com/oktavsm/agy-tern/issues/15)):
+  - Added `readPluginMcpProcessCommands` (enabled plugins only, keeping `O_NONBLOCK` / 1 MiB / strict UTF-8 guards) and `extractRuntimeScriptInvocation` in [src/task-monitor.ts](src/task-monitor.ts) to classify launcher-rewritten stdio MCP servers (`node_modules` / `site-packages`, `bunx`, `pnpm dlx`/`exec`, `yarn dlx`, `tsx`, `python -m`), hide raw launch arguments, and refresh MCP commands across plugin and `/mcp` toggles in [src/ui.tsx](src/ui.tsx).
+- **Documentation**:
+  - Updated [README.md](README.md) with a Tern 1.0+ maintenance-mode note and added [@CNife](https://github.com/CNife) to the Contributors table.
+
 ## [3.2.0] - 2026-12-17
 
 Special thanks to [@CandySunPlus](https://github.com/CandySunPlus) for contributing five focused pull requests (#5, #8, #9, #11, and #13) covering YOLO launch controls, model inheritance and per-conversation recall, configured MCP process tracking, and mobile dictation input ordering.

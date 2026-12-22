@@ -35,6 +35,8 @@
   </p>
 </div>
 
+> **Tern 1.0+ status (Maintenance Mode):** Tern `1.0+` now ships with a built-in native ACP chat surface for `agy` (run `agy` directly inside Tern; see `tern docs guide/agents`). For most users, Tern's first-party `agy` integration is the simplest path. `agy-tern` remains open and maintained for Antigravity-specific workflows (`/usage` 5h/weekly quota bars & heatmap, `/mcp` Bearer auth & plugin discovery, `Alt+O` Orchestrator config, `/rewind`, `/worktree`, `/btw`, instant SQLite `/sessions`, and `agy-tern-bridge`) and as an open-source TSP + ACP reference implementation.
+
 > **Third-party notice:** `agy-tern` is an independent open-source frontend, not an official Google or Stencil product. Authentication, credentials, model routing, tool execution, and Google API traffic remain inside the official `agy` CLI.
 
 <br />
@@ -124,9 +126,9 @@ agy-tern
 
 - **Install a specific release tag**:
   ```sh
-  curl -fsSL https://agy-tern.oktaavsm.xyz/install.sh | bash -s -- --version v3.2.0
+  curl -fsSL https://agy-tern.oktaavsm.xyz/install.sh | bash -s -- --version v3.2.1
   ```
-  On Windows PowerShell: `.\scripts\install.ps1 -Version v3.2.0` (from a local checkout or downloaded script).
+  On Windows PowerShell: `.\scripts\install.ps1 -Version v3.2.1` (from a local checkout or downloaded script).
 - **Direct GitHub raw installer URLs**:
   ```sh
   curl -fsSL https://raw.githubusercontent.com/oktavsm/agy-tern/main/scripts/install.sh | bash
@@ -177,7 +179,7 @@ agy-tern update --force  # Reinstall even on matching version or custom launcher
 
 ## Features
 
-Looking for the full catalog from `v0.1.0` through `v3.2.0`? See [FEATURES.md](FEATURES.md), [WHATS_NEW.md](WHATS_NEW.md), and [CHANGELOG.md](CHANGELOG.md).
+Looking for the full catalog from `v0.1.0` through `v3.2.1`? See [FEATURES.md](FEATURES.md), [WHATS_NEW.md](WHATS_NEW.md), and [CHANGELOG.md](CHANGELOG.md).
 
 | Area | Implemented Capabilities |
 | --- | --- |
@@ -352,6 +354,7 @@ Thanks to everyone who has contributed to `agy-tern`:
 | Contributor | Contributions |
 | --- | --- |
 | [@CandySunPlus](https://github.com/CandySunPlus) (Fengming Sun) | Configured stdio MCP helper classification in `/tasks` ([#5](https://github.com/oktavsm/agy-tern/pull/5)), inherit official `agy` saved model defaults ([#8](https://github.com/oktavsm/agy-tern/pull/8)), explicit `--yolo` / `--no-yolo` launch permissions ([#9](https://github.com/oktavsm/agy-tern/pull/9)), PTY-ordered composer edits for mobile dictation ([#11](https://github.com/oktavsm/agy-tern/pull/11)), and per-conversation model recall ([#13](https://github.com/oktavsm/agy-tern/pull/13)) |
+| [@CNife](https://github.com/CNife) (潭渊) | Saved Gemini model label matching across ACP version differences ([#16](https://github.com/oktavsm/agy-tern/pull/16)), exec-rewritten and plugin stdio MCP helper classification in `/tasks` ([#17](https://github.com/oktavsm/agy-tern/pull/17)), and syncing model & effort changes back to official `settings.json` ([#18](https://github.com/oktavsm/agy-tern/pull/18)) |
 | [@j0ltdevv](https://github.com/j0ltdevv) | Auto-derived session titles & `OSC 0` terminal pane titles ([#2](https://github.com/oktavsm/agy-tern/pull/2)), live & exact `tok/s` throughput in composer bar and `/context` ([#3](https://github.com/oktavsm/agy-tern/pull/3)) |
 
 ---
